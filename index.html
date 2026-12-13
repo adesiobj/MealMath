@@ -1,0 +1,534 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Meal Math: every day of eating that hits your macros</title>
+<meta name="claude:search" content="A meal planner that counts every possible day of eating built from popular internet foods like birria tacos, pasta alla vodka, ramen and wings, then lists the days that hit a calorie and protein target. Users set servings per day, diet filters and macro targets and see the count explained with set operations, stars and bars and inclusion-exclusion. Risograph-print look with colored food labels on white. Also called a macro planner or meal combination calculator.">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/recursive@5/full.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/stix-two-text@5/400.css">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource/stix-two-text@5/400-italic.css">
+<style>
+/* VOICE: friendly, food-hall menu board meets math notebook.
+   IDEA: a risograph-printed menu where every possible day of eating is a row of stars and bars.
+   PICTURE: the live answer and the list of matching days, with the day drawn as stars and bars.
+   COLOUR and TYPE: white stock, midnight ink, spot inks per food; Recursive (casual for headings) + STIX for math.
+   LAYOUT: controls left, results right; menu table, then the reasoning steps, all left aligned. */
+:root{
+  color-scheme:light;
+  --paper:#ffffff; --ink:#1d2b53; --ink-2:#4f597a; --rule:#dde0ea; --wash:#f1f3f9;
+  --action:#0068a8; --pink:#ff48b0; --ok:#00794a; --ok-wash:#e3f4ea; --bad:#c42b33; --bad-wash:#fde9ea;
+  --sans:"Recursive Variable","Recursive",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --math:"STIX Two Text","Cambria Math",Cambria,"Times New Roman",serif;
+  --t-0:13px; --t-1:15px; --t-2:17px; --t-3:22.5px; --t-4:30px; --t-5:40px; --t-6:56px;
+}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--paper);color:var(--ink);font-family:var(--sans);font-size:var(--t-2);line-height:1.55;font-variation-settings:"CASL" 0,"MONO" 0;overflow-x:clip}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+.wrap{max-width:1200px;margin:0 auto;padding:0 24px}
+h1,h2,h3,.sentence{font-variation-settings:"CASL" 1,"MONO" 0}
+h2{font-size:var(--t-4);font-weight:800;margin:0 0 12px;line-height:1.15;letter-spacing:-.01em}
+h3{font-size:var(--t-3);font-weight:700;margin:0 0 6px;line-height:1.3}
+.math{font-family:var(--math);font-size:1.08em}
+.muted{color:var(--ink-2)}
+button{font-family:inherit;font-size:var(--t-1);font-variation-settings:inherit;cursor:pointer;color:var(--ink);background:var(--paper);border:2px solid var(--ink);border-radius:7px;padding:6px 13px;line-height:1.3;min-height:38px}
+button:hover{background:var(--wash)}
+button[aria-pressed="true"]{background:var(--ink);color:#fff}
+button:disabled{opacity:.4;cursor:default}
+:focus-visible{outline:3px solid var(--pink);outline-offset:2px}
+input[type=number],input[type=text]{font-family:inherit;font-size:16px;color:var(--ink);background:var(--paper);border:2px solid #c4c9d8;border-radius:7px;padding:6px 9px;width:100%}
+input:focus{border-color:var(--action);outline:none}
+input[type=checkbox]{width:20px;height:20px;accent-color:var(--action);vertical-align:middle;margin:0}
+label{cursor:pointer}
+table{border-collapse:collapse;width:100%;font-size:var(--t-1);font-variant-numeric:tabular-nums}
+th,td{text-align:left;padding:7px 9px;border-bottom:1px solid var(--rule);vertical-align:middle}
+th{font-weight:700;font-size:var(--t-0);color:var(--ink-2)}
+td.r,th.r{text-align:right;white-space:nowrap}
+.tbl{overflow:auto;border:2px solid var(--rule);border-radius:8px}
+.tbl thead th{position:sticky;top:0;background:var(--paper);z-index:1}
+.dot{display:inline-block;width:11px;height:11px;border-radius:50%;flex:none;vertical-align:baseline}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<style>
+.top{padding:32px 0 6px}
+.top h1{font-size:var(--t-6);font-weight:900;line-height:.95;margin:0;letter-spacing:-.02em}
+.top p{margin:10px 0 0;max-width:36em;font-size:var(--t-3);line-height:1.35;color:var(--ink-2)}
+@media (max-width:640px){.top h1{font-size:var(--t-5)}.top p{font-size:var(--t-2)}}
+</style>
+<header class="top">
+  <h1>Meal Math</h1>
+  <p>Build a day from the internet's favourite foods. Meal Math counts every possible day under your rules, then finds the ones that hit your calories and protein.</p>
+</header>
+
+<style>
+.main{display:grid;grid-template-columns:minmax(0,360px) minmax(0,1fr);gap:44px;padding:26px 0 10px;align-items:start}
+@media (max-width:960px){.main{grid-template-columns:1fr;gap:28px}}
+.field{margin-bottom:14px}
+.field>label,.lab{display:block;font-size:var(--t-1);font-weight:600;margin-bottom:4px}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.diet{display:flex;flex-wrap:wrap;gap:8px}
+.help{font-size:var(--t-0);color:var(--ink-2);margin:4px 0 0}
+.err{background:var(--bad-wash);color:var(--bad);border-radius:8px;padding:10px 12px;font-size:var(--t-1);margin-top:12px}
+.sentence{font-size:var(--t-5);line-height:1.15;font-weight:700;margin:0;letter-spacing:-.01em;font-variant-numeric:tabular-nums;text-wrap:balance}
+.sentence .n{font-weight:900}
+@media (max-width:640px){.sentence{font-size:var(--t-4)}}
+.checks{list-style:none;padding:0;margin:12px 0 0;display:flex;flex-direction:column;gap:5px;font-size:var(--t-1)}
+.checks li{display:flex;gap:9px;align-items:baseline}
+.checks .mark{font-weight:800;width:16px;flex:none}
+.checks .ok .mark{color:var(--ok)} .checks .bad{color:var(--bad)} .checks .skip .mark{color:var(--ink-2)}
+.sortbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin:18px 0 8px;font-size:var(--t-1);color:var(--ink-2)}
+.days{max-height:400px}
+.days tr.pick{cursor:pointer}
+.days tr.pick:hover td{background:var(--wash)}
+.days tr.cur td{background:#fff9c2}
+.food{display:inline-flex;align-items:center;gap:6px;margin:1px 12px 1px 0;white-space:nowrap}
+.food b{font-weight:700}
+.more{margin-top:8px}
+.picture{margin-top:16px;padding:14px 16px;background:var(--wash);border-radius:10px}
+.sb{display:flex;flex-wrap:wrap;align-items:flex-end;gap:2px 0;margin:8px 0 4px}
+.sb .st{font-size:30px;line-height:36px;width:30px;text-align:center;text-shadow:2px 1px 0 rgba(255,72,176,.35)}
+.sb .br{width:8px;height:36px;background:var(--ink);border-radius:2px;margin:0 7px;box-shadow:2px 1px 0 rgba(255,72,176,.45)}
+.sb .br.empty{background:#9aa1b8}
+</style>
+<div class="main">
+  <section aria-labelledby="rules-h">
+    <h2 id="rules-h">Your day</h2>
+    <div class="pair">
+      <div class="field"><label for="r">Servings per day</label><input id="r" type="number" min="1" max="7" step="1" inputmode="numeric"></div>
+      <div class="field"><label for="cap">Most of one food</label><input id="cap" type="number" min="1" max="8" step="1" inputmode="numeric"></div>
+    </div>
+    <div class="field"><span class="lab">Diet</span>
+      <div class="diet" id="diet"></div>
+      <p class="help">Filters remove foods from the menu. You can also untick single foods in the menu below.</p>
+    </div>
+    <div class="pair">
+      <div class="field"><label for="kmin">Calories at least</label><input id="kmin" type="number" min="0" step="50" inputmode="numeric"></div>
+      <div class="field"><label for="kmax">Calories at most</label><input id="kmax" type="number" min="0" step="50" inputmode="numeric"></div>
+    </div>
+    <div class="pair">
+      <div class="field"><label for="pmin">Protein at least (g)</label><input id="pmin" type="number" min="0" step="5" inputmode="numeric"></div>
+      <div class="field"><label for="fmax">Fat at most (g)</label><input id="fmax" type="number" min="0" step="5" placeholder="no limit" inputmode="numeric"></div>
+    </div>
+    <p class="help">Leave a box empty for no limit. Nutrition numbers are rough estimates for a typical restaurant serving; edit them in the menu if yours differ.</p>
+    <div id="errors"></div>
+  </section>
+
+  <section aria-labelledby="ans-h" aria-live="polite">
+    <h2 id="ans-h" style="position:absolute;left:-9999px">Result</h2>
+    <p class="sentence" id="sentence"></p>
+    <ul class="checks" id="checks"></ul>
+    <div class="sortbar" id="sortbar"><span>Sort by</span></div>
+    <div id="days"></div>
+    <div class="picture" id="picture"></div>
+  </section>
+</div>
+
+<style>
+.menu{padding:30px 0 6px}
+.menu .lead{max-width:46em;margin:0 0 10px}
+.menu td input[type=number]{width:74px;padding:4px 6px;font-size:15px}
+.tag{display:inline-block;font-size:12px;padding:1px 7px;border-radius:999px;border:1.5px solid var(--ink-2);color:var(--ink-2);margin-right:4px;white-space:nowrap}
+.menu tr.off td{opacity:.42}
+.menu tr.off td:first-child{opacity:1}
+</style>
+<section class="menu" aria-labelledby="menu-h">
+  <h2 id="menu-h">The menu</h2>
+  <p class="lead muted">Tick a food to allow it. “Must have” puts at least one serving of that food in every day. Click a number to edit it.</p>
+  <div class="tbl"><table><thead><tr><th>Allow</th><th>Food (one serving)</th><th>Contains</th><th class="r">Calories</th><th class="r">Protein g</th><th class="r">Carbs g</th><th class="r">Fat g</th><th>Must have</th></tr></thead><tbody id="menu"></tbody></table></div>
+  <div style="margin-top:10px;display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="allon">Allow every food</button><button type="button" id="reset">Reset to the original menu</button></div>
+</section>
+
+<style>
+.how{padding:30px 0 6px}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps>li{counter-increment:s;position:relative;padding:0 0 22px 50px;max-width:50em}
+.steps>li::before{content:counter(s);position:absolute;left:0;top:0;width:32px;height:32px;border-radius:50%;background:var(--ink);color:#fff;display:grid;place-items:center;font-weight:800;font-size:15px}
+.steps>li::after{content:"";position:absolute;left:15px;top:38px;bottom:6px;width:2px;background:var(--rule)}
+.steps>li:last-child::after{display:none}
+.steps p{margin:6px 0}
+.mb{font-family:var(--math);font-size:20px;background:var(--wash);border-radius:8px;padding:11px 15px;margin:9px 0;overflow-x:auto;white-space:nowrap}
+.binom{display:inline-flex;align-items:center;vertical-align:middle;margin:0 3px}
+.binom .p{font-size:2.2em;font-weight:300;line-height:1;transform:scaleX(.6)}
+.binom .s{display:inline-flex;flex-direction:column;align-items:center;line-height:1.12;font-size:.84em}
+details summary{cursor:pointer;font-weight:600;font-size:var(--t-1);color:var(--action)}
+footer{padding:30px 0 46px;font-size:var(--t-0);color:var(--ink-2);max-width:62em}
+</style>
+<section class="how" aria-labelledby="how-h">
+  <h2 id="how-h">How the count works</h2>
+  <ol class="steps" id="steps"></ol>
+</section>
+
+<footer>Built for MATH 1071 Discrete Mathematics, Final Project Part II. The math follows Epp, <em>Discrete Mathematics with Applications</em>: set operations and De Morgan's laws for sets (§6.1–6.2), the inclusion–exclusion rule (§9.3), r-combinations with repetition allowed (§9.6), one-to-one correspondences (§7.2) and recursively defined sequences (§5.6). Nutrition values are rough estimates for one typical serving, not exact or medical information.</footer>
+</div>
+<script id="math-engine">
+/* ===================== MATH ENGINE =====================
+   Problem: count integer solutions of x_1 + ... + x_n = r
+            with a_i <= x_i <= b_i   (b_i may be null = no upper limit).
+   All counts are BigInt so large answers stay exact.          */
+
+// C(m, k) = number of k-element subsets of an m-element set. 0 when k<0 or k>m.
+function binom(m, k){
+  if (m < 0 || k < 0 || k > m) return 0n;
+  k = Math.min(k, m - k);
+  let res = 1n;
+  // After step i, res = C(m-k+i, i), always an integer, so the division is exact.
+  for (let i = 1; i <= k; i++) res = res * BigInt(m - k + i) / BigInt(i);
+  return res;
+}
+
+// Main formula: shift away the lower bounds, then stars and bars + inclusion–exclusion on the caps.
+function countByFormula(r, cats){
+  const n = cats.length;
+  const sumMin = cats.reduce((s, c) => s + c.min, 0);
+  const rp = r - sumMin;                       // r' = items left after handing out minimums
+  const out = { n, r, sumMin, rp, base: 0n, terms: [], levels: [], total: 0n, capped: [] };
+  if (rp < 0) return out;                      // minimums alone need more than r items: 0 ways
+  out.base = binom(rp + n - 1, rp);            // C(r'+n-1, r'): stars and bars with no caps
+  // w_i = c_i + 1 = (b_i - a_i) + 1 = the smallest overflow that breaks category i's cap
+  const capped = [];
+  cats.forEach((c, i) => { if (c.max !== null) capped.push({ i, w: c.max - c.min + 1 }); });
+  out.capped = capped;
+  const m = capped.length;
+  const levels = Array.from({ length: m + 1 }, () => ({ size: 0, count: 0, sum: 0n }));
+  let total = 0n;
+  for (let mask = 0; mask < (1 << m); mask++){
+    let size = 0, w = 0; const members = [];
+    for (let j = 0; j < m; j++) if ((mask >> j) & 1){ size++; w += capped[j].w; members.push(capped[j].i); }
+    const left = rp - w;                       // items still free after pre-loading every category in S past its cap
+    // IMPORTANT: if left < 0 the set is empty. Do NOT evaluate C(left+n-1, left):
+    // with n = 1 that would be C(left, left) and could wrongly look like 1.
+    const val = left < 0 ? 0n : binom(left + n - 1, left);
+    levels[size].size = size;
+    if (val !== 0n){ levels[size].count++; levels[size].sum += val; out.terms.push({ members, size, w, left, val }); }
+    total += (size % 2 === 0) ? val : -val;
+  }
+  out.levels = levels;
+  out.total = total;
+  return out;
+}
+
+// Independent check #1: recursion (no formula).  N_k(s) = sum_{v=0..c_k} N_{k-1}(s - v), N_0(0)=1.
+function countByRecursion(r, cats){
+  const sumMin = cats.reduce((s, c) => s + c.min, 0);
+  const rp = r - sumMin;
+  if (rp < 0) return 0n;
+  let dp = new Array(rp + 1).fill(0n); dp[0] = 1n;
+  for (const c of cats){
+    const cap = c.max === null ? null : c.max - c.min;
+    const pre = new Array(rp + 2); pre[0] = 0n;
+    for (let s = 0; s <= rp; s++) pre[s + 1] = pre[s] + dp[s];
+    const nd = new Array(rp + 1);
+    for (let s = 0; s <= rp; s++){
+      const lo = cap === null ? 0 : Math.max(0, s - cap);
+      nd[s] = pre[s + 1] - pre[lo];
+    }
+    dp = nd;
+  }
+  return dp[rp];
+}
+
+// Independent check #2: generate the actual splits one by one (stops after `limit`).
+function listSplits(r, cats, limit){
+  const n = cats.length, out = [], x = new Array(n);
+  const sufMin = new Array(n + 1).fill(0), sufMax = new Array(n + 1).fill(0);
+  for (let i = n - 1; i >= 0; i--){
+    sufMin[i] = sufMin[i + 1] + cats[i].min;
+    sufMax[i] = (cats[i].max === null || sufMax[i + 1] === Infinity) ? Infinity : sufMax[i + 1] + cats[i].max;
+  }
+  let stopped = false;
+  (function rec(i, rem){
+    if (stopped) return;
+    if (i === n){ if (rem === 0){ out.push(x.slice()); if (out.length >= limit) stopped = true; } return; }
+    const lo = Math.max(cats[i].min, rem - sufMax[i + 1]);
+    let hi = rem - sufMin[i + 1];
+    if (cats[i].max !== null) hi = Math.min(hi, cats[i].max);
+    for (let v = lo; v <= hi && !stopped; v++){ x[i] = v; rec(i + 1, rem - v); }
+  })(0, r);
+  return { splits: out, complete: !stopped };
+}
+
+if (typeof module !== 'undefined') module.exports = { binom, countByFormula, countByRecursion, listSplits };
+</script>
+<script>
+{
+/* ===================== DATA ===================== */
+// Rough per-serving estimates for a typical restaurant portion. Tags: meat = meat or fish, gluten, dairy.
+const ORIGINAL = [
+  { name:'Pasta alla vodka',          serv:'1 plate',            kcal:760,  p:22, c:86,  f:34, meat:0, gluten:1, dairy:1 },
+  { name:'Butter chicken with rice',  serv:'1 bowl',             kcal:820,  p:42, c:80,  f:36, meat:1, gluten:0, dairy:1 },
+  { name:'Chicken burrito',           serv:'1 burrito',          kcal:1000, p:52, c:108, f:38, meat:1, gluten:1, dairy:1 },
+  { name:'Birria tacos',              serv:'3 tacos + consomé',  kcal:780,  p:45, c:48,  f:44, meat:1, gluten:0, dairy:1 },
+  { name:'Tonkotsu ramen',            serv:'1 bowl',             kcal:900,  p:36, c:90,  f:42, meat:1, gluten:1, dairy:0 },
+  { name:'Sushi',                     serv:'1 roll + 4 nigiri',  kcal:520,  p:28, c:76,  f:11, meat:1, gluten:1, dairy:0 },
+  { name:'Smash burger',              serv:'1 double',           kcal:760,  p:40, c:42,  f:46, meat:1, gluten:1, dairy:1 },
+  { name:'Fried chicken',             serv:'3 pieces',           kcal:860,  p:60, c:36,  f:52, meat:1, gluten:1, dairy:0 },
+  { name:'Buffalo wings',             serv:'10 wings',           kcal:880,  p:72, c:8,   f:62, meat:1, gluten:0, dairy:1 },
+  { name:'Pepperoni pizza',           serv:'2 slices',           kcal:620,  p:26, c:66,  f:28, meat:1, gluten:1, dairy:1 },
+  { name:'Margherita pizza',          serv:'2 slices',           kcal:540,  p:22, c:64,  f:22, meat:0, gluten:1, dairy:1 },
+  { name:'Chicken Caesar salad',      serv:'1 bowl',             kcal:480,  p:40, c:18,  f:28, meat:1, gluten:1, dairy:1 },
+  { name:'Avocado toast with egg',    serv:'2 slices',           kcal:400,  p:16, c:36,  f:22, meat:0, gluten:1, dairy:0 },
+  { name:'Açaí bowl',                 serv:'1 bowl',             kcal:460,  p:8,  c:84,  f:12, meat:0, gluten:0, dairy:0 },
+  { name:'Chocolate cake',            serv:'1 slice',            kcal:450,  p:5,  c:60,  f:22, meat:0, gluten:1, dairy:1 },
+  { name:'Ice cream',                 serv:'1 cup',              kcal:280,  p:5,  c:32,  f:15, meat:0, gluten:0, dairy:1 },
+  { name:'Chicken shawarma bowl',     serv:'1 bowl',             kcal:720,  p:48, c:72,  f:26, meat:1, gluten:0, dairy:0 },
+  { name:'Steak burrito bowl',        serv:'1 bowl, no cheese',  kcal:680,  p:50, c:60,  f:24, meat:1, gluten:0, dairy:0 },
+  { name:'Tofu pad thai',             serv:'1 plate',            kcal:780,  p:24, c:96,  f:32, meat:0, gluten:0, dairy:0 },
+  { name:'Mango sticky rice',         serv:'1 plate',            kcal:450,  p:6,  c:80,  f:14, meat:0, gluten:0, dairy:0 },
+];
+const INKS = ['#0078bf','#ff48b0','#00a95c','#ff6c2f','#765ba7','#00838a','#e5a000','#3d5588','#f15060','#925f52','#3fa9c9','#62a87c','#b8336a','#2f7d32','#8a6d00','#5a4fcf','#d94f00','#0a7f9e','#7a3e9d','#4a7a00'];
+const DIETS = [
+  { key:'veg', label:'Vegetarian', tag:'meat',   setName:'<i>T</i>', desc:'contain meat or fish' },
+  { key:'gf',  label:'Gluten-free', tag:'gluten', setName:'<i>G</i>', desc:'contain gluten' },
+  { key:'df',  label:'Dairy-free',  tag:'dairy',  setName:'<i>D</i>', desc:'contain dairy' },
+];
+const SORTS = [ ['protein','Most protein'], ['kcal','Fewest calories'], ['fat','Least fat'] ];
+const SHOW_STEP = 50, KEEP_LIMIT = 20000;
+
+const fresh = () => ORIGINAL.map((o, i) => ({ ...o, id:i, allow:true, must:false }));
+let st = { r:4, cap:2, diet:{ veg:false, gf:false, df:false }, kmin:2200, kmax:2800, pmin:120, fmax:null, sort:'protein', foods:fresh() };
+let R = null, shown = SHOW_STEP, curDay = 0;
+
+const $ = id => document.getElementById(id);
+const esc = s => String(s).replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt = b => BigInt(b).toLocaleString('en-US');
+const num = v => Number(v).toLocaleString('en-US');
+const ink = id => INKS[id % INKS.length];
+const C = (t, b) => `<span class="binom"><span class="p">(</span><span class="s"><span>${t}</span><span>${b}</span></span><span class="p">)</span></span>`;
+const joinNames = a => a.length <= 1 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1];
+const optNum = v => { v = String(v).trim(); return v === '' ? null : Number(v); };
+
+/* ===================== FORM ===================== */
+function renderStatic(){
+  $('r').value = st.r; $('cap').value = st.cap;
+  $('kmin').value = st.kmin ?? ''; $('kmax').value = st.kmax ?? ''; $('pmin').value = st.pmin ?? ''; $('fmax').value = st.fmax ?? '';
+  $('diet').innerHTML = DIETS.map(d => `<button type="button" data-d="${d.key}" aria-pressed="${st.diet[d.key]}">${d.label}</button>`).join('');
+  $('diet').querySelectorAll('button').forEach(b => b.onclick = () => { st.diet[b.dataset.d] = !st.diet[b.dataset.d]; renderStatic(); run(); });
+  $('sortbar').innerHTML = '<span>Sort by</span>' + SORTS.map(([k, l]) => `<button type="button" data-s="${k}" aria-pressed="${st.sort === k}">${l}</button>`).join('');
+  $('sortbar').querySelectorAll('button').forEach(b => b.onclick = () => { st.sort = b.dataset.s; renderStatic(); curDay = 0; shown = SHOW_STEP; sortDays(); renderDays(); });
+  renderMenu();
+}
+function dietBlocked(f){ return DIETS.some(d => st.diet[d.key] && f[d.tag]); }
+function renderMenu(){
+  $('menu').innerHTML = st.foods.map(f => {
+    const blocked = dietBlocked(f), on = f.allow && !blocked;
+    const tags = ['meat','gluten','dairy'].filter(t => f[t]).map(t => `<span class="tag">${t === 'meat' ? 'meat or fish' : t}</span>`).join('') || '<span class="muted">none of these</span>';
+    return `<tr class="${on ? '' : 'off'}">
+      <td><input type="checkbox" data-id="${f.id}" data-k="allow" ${f.allow ? 'checked' : ''} aria-label="Allow ${esc(f.name)}"></td>
+      <td><span class="dot" style="background:${ink(f.id)};margin-right:7px"></span><b>${esc(f.name)}</b> <span class="muted">${esc(f.serv)}</span>${blocked ? ' <span class="muted">(removed by diet)</span>' : ''}</td>
+      <td>${tags}</td>
+      ${['kcal','p','c','f'].map(k => `<td class="r"><input type="number" min="0" step="1" data-id="${f.id}" data-k="${k}" value="${f[k]}" aria-label="${k === 'kcal' ? 'Calories' : k === 'p' ? 'Protein' : k === 'c' ? 'Carbs' : 'Fat'} for ${esc(f.name)}"></td>`).join('')}
+      <td><input type="checkbox" data-id="${f.id}" data-k="must" ${f.must ? 'checked' : ''} aria-label="Must have ${esc(f.name)}"></td></tr>`;
+  }).join('');
+  $('menu').querySelectorAll('input').forEach(inp => inp.addEventListener(inp.type === 'checkbox' ? 'change' : 'input', () => {
+    const f = st.foods[+inp.dataset.id], k = inp.dataset.k;
+    if (inp.type === 'checkbox'){ f[k] = inp.checked; renderMenu(); }
+    else f[k] = inp.value.trim() === '' ? NaN : Number(inp.value);
+    run();
+  }));
+}
+[['r','r'],['cap','cap']].forEach(([id, k]) => $(id).addEventListener('input', e => { st[k] = optNum(e.target.value) ?? NaN; run(); }));
+[['kmin','kmin'],['kmax','kmax'],['pmin','pmin'],['fmax','fmax']].forEach(([id, k]) => $(id).addEventListener('input', e => { st[k] = optNum(e.target.value); run(); }));
+$('allon').onclick = () => { st.foods.forEach(f => f.allow = true); st.diet = { veg:false, gf:false, df:false }; renderStatic(); run(); };
+$('reset').onclick = () => { st.foods = fresh(); st.diet = { veg:false, gf:false, df:false }; renderStatic(); run(); };
+
+/* ===================== COMPUTE ===================== */
+function validate(menu){
+  const e = [];
+  if (!Number.isInteger(st.r) || st.r < 1 || st.r > 7) e.push('Servings per day: enter a whole number from 1 to 7.');
+  if (!Number.isInteger(st.cap) || st.cap < 1 || st.cap > 8) e.push('Most of one food: enter a whole number from 1 to 8.');
+  [['kmin','Calories at least'],['kmax','Calories at most'],['pmin','Protein at least'],['fmax','Fat at most']].forEach(([k, l]) => {
+    if (st[k] !== null && (!Number.isFinite(st[k]) || st[k] < 0)) e.push(`${l}: enter a number, 0 or more, or leave it empty.`);
+  });
+  if (st.kmin !== null && st.kmax !== null && st.kmax < st.kmin) e.push('Calories: the “at most” number is below the “at least” number, so no day can fit. Swap them or widen the range.');
+  st.foods.forEach(f => ['kcal','p','c','f'].forEach(k => { if (!Number.isFinite(f[k]) || f[k] < 0) e.push(`${f.name}: every nutrition number must be 0 or more.`); }));
+  if (!menu.length) e.push('No foods are left on the menu. Turn off a diet filter or tick more foods.');
+  return [...new Set(e)];
+}
+function enumerateDays(r, menu, cap){
+  // every multiset: x_1 + ... + x_n = r, min_i <= x_i <= cap
+  const n = menu.length, x = new Array(n).fill(0);
+  const mins = menu.map(f => f.must ? 1 : 0);
+  const sufMin = new Array(n + 1).fill(0), sufMax = new Array(n + 1).fill(0);
+  for (let i = n - 1; i >= 0; i--){ sufMin[i] = sufMin[i + 1] + mins[i]; sufMax[i] = sufMax[i + 1] + cap; }
+  let total = 0, hits = 0; const kept = [];
+  const T = st;
+  (function rec(i, rem, k, p, c, f){
+    if (i === n){
+      if (rem !== 0) return;
+      total++;
+      if ((T.kmin === null || k >= T.kmin) && (T.kmax === null || k <= T.kmax) && (T.pmin === null || p >= T.pmin) && (T.fmax === null || f <= T.fmax)){
+        hits++; if (kept.length < KEEP_LIMIT) kept.push({ x: x.slice(), k, p, c, f });
+      }
+      return;
+    }
+    const m = menu[i];
+    const lo = Math.max(mins[i], rem - sufMax[i + 1]), hi = Math.min(cap, rem - sufMin[i + 1]);
+    for (let v = lo; v <= hi; v++){ x[i] = v; rec(i + 1, rem - v, k + v * m.kcal, p + v * m.p, c + v * m.c, f + v * m.f); }
+    x[i] = 0;
+  })(0, r, 0, 0, 0, 0);
+  return { total, hits, kept };
+}
+function sortDays(){
+  if (!R || !R.E) return;
+  const key = st.sort;
+  R.E.kept.sort((a, b) => key === 'protein' ? (b.p - a.p) || (a.k - b.k) : key === 'kcal' ? (a.k - b.k) || (b.p - a.p) : (a.f - b.f) || (b.p - a.p));
+}
+function run(){
+  const dietOut = st.foods.filter(dietBlocked);
+  const menu = st.foods.filter(f => f.allow && !dietBlocked(f));
+  const errs = validate(menu);
+  $('errors').innerHTML = errs.length ? `<div class="err" role="alert">${errs.map(esc).join('<br>')}</div>` : '';
+  if (errs.length){ R = null; $('sentence').textContent = 'Fix the highlighted setting to see your days.'; ['checks','days','picture','steps'].forEach(i => $(i).innerHTML = ''); return; }
+  const cats = menu.map(f => ({ min: f.must ? 1 : 0, max: st.cap }));
+  const F = countByFormula(st.r, cats);
+  const Rec = countByRecursion(st.r, cats);
+  const E = enumerateDays(st.r, menu, st.cap);
+  R = { menu, dietOut, F, Rec, E };
+  sortDays(); shown = SHOW_STEP; curDay = 0;
+  renderResult(); renderSteps();
+}
+
+/* ===================== RESULT ===================== */
+function targetText(){
+  const t = [];
+  if (st.kmin !== null && st.kmax !== null) t.push(`${num(st.kmin)} to ${num(st.kmax)} calories`);
+  else if (st.kmin !== null) t.push(`at least ${num(st.kmin)} calories`);
+  else if (st.kmax !== null) t.push(`at most ${num(st.kmax)} calories`);
+  if (st.pmin !== null) t.push(`at least ${num(st.pmin)} g protein`);
+  if (st.fmax !== null) t.push(`at most ${num(st.fmax)} g fat`);
+  return t.length ? joinNames(t) : 'no targets';
+}
+function renderResult(){
+  const { F, Rec, E, menu } = R;
+  const all = F.total;
+  $('sentence').innerHTML = all === 0n
+    ? `No day of ${st.r} servings fits your rules. Allow more foods, raise “most of one food”, or drop a must-have.`
+    : `Of <span class="n">${fmt(all)}</span> possible days, <span class="n">${num(E.hits)}</span> hit ${targetText()}.`;
+  const chk = [];
+  chk.push(BigInt(E.total) === all
+    ? `<li class="ok"><span class="mark">✓</span><span>The search checked ${num(E.total)} days, exactly the number the formula predicts, so no day was missed or counted twice.</span></li>`
+    : `<li class="bad"><span class="mark">✗</span><span>The search found ${num(E.total)} days but the formula says ${fmt(all)}. This input has found a bug.</span></li>`);
+  chk.push(Rec === all
+    ? `<li class="ok"><span class="mark">✓</span><span>Recursion check: adding one food at a time also gives ${fmt(Rec)}.</span></li>`
+    : `<li class="bad"><span class="mark">✗</span><span>Recursion check gives ${fmt(Rec)}. This input has found a bug.</span></li>`);
+  $('checks').innerHTML = chk.join('');
+  $('sortbar').hidden = E.hits === 0;
+  renderDays();
+}
+function dayFoods(d){
+  return R.menu.map((f, i) => d.x[i] ? `<span class="food"><span class="dot" style="background:${ink(f.id)}"></span>${d.x[i] > 1 ? `<b>${d.x[i]}×</b> ` : ''}${esc(f.name)}</span>` : '').join('');
+}
+function renderDays(){
+  const { E } = R;
+  if (!E.hits){
+    $('days').innerHTML = E.total ? `<p class="muted">None of the ${num(E.total)} days hit your targets. Try a wider calorie range, a lower protein goal, or more servings per day.</p>` : '';
+    renderPicture(null); return;
+  }
+  const list = E.kept.slice(0, shown);
+  $('days').innerHTML = `<div class="tbl days"><table><thead><tr><th>Day</th><th class="r">Calories</th><th class="r">Protein</th><th class="r">Carbs</th><th class="r">Fat</th></tr></thead><tbody>
+    ${list.map((d, j) => `<tr class="pick ${j === curDay ? 'cur' : ''}" data-j="${j}" tabindex="0"><td>${dayFoods(d)}</td><td class="r">${num(d.k)}</td><td class="r">${d.p} g</td><td class="r">${d.c} g</td><td class="r">${d.f} g</td></tr>`).join('')}
+    </tbody></table></div>
+    ${E.kept.length > shown ? `<div class="more"><button type="button" id="more">Show ${Math.min(SHOW_STEP, E.kept.length - shown)} more</button> <span class="muted">Showing ${num(shown)} of ${num(E.hits)}${E.hits > E.kept.length ? ` (the first ${num(E.kept.length)} can be shown)` : ''}.</span></div>` : ''}`;
+  $('days').querySelectorAll('tr.pick').forEach(tr => {
+    const go = () => { curDay = +tr.dataset.j; $('days').querySelectorAll('tr.pick').forEach(t => t.classList.toggle('cur', t === tr)); renderPicture(E.kept[curDay]); };
+    tr.onclick = go; tr.onkeydown = e => { if (e.key === 'Enter' || e.key === ' '){ e.preventDefault(); go(); } };
+  });
+  if ($('more')) $('more').onclick = () => { shown += SHOW_STEP; renderDays(); };
+  renderPicture(E.kept[curDay]);
+}
+function renderPicture(d){
+  if (!d){ $('picture').hidden = true; return; }
+  $('picture').hidden = false;
+  const menu = R.menu, n = menu.length;
+  let h = '';
+  menu.forEach((f, i) => {
+    for (let k = 0; k < d.x[i]; k++) h += `<span class="st" style="color:${ink(f.id)}" title="${esc(f.name)}">★</span>`;
+    if (i < n - 1) h += `<span class="br" title="bar ${i + 1}"></span>`;
+  });
+  const used = menu.map((f, i) => d.x[i] ? `${d.x[i]} ${esc(f.name)}` : null).filter(Boolean);
+  $('picture').innerHTML = `<h3>This day as stars and bars</h3>
+    <div class="sb" aria-label="Stars and bars picture of the selected day">${h}</div>
+    <p style="margin:6px 0 0">The ${n} allowed foods are lined up in menu order, separated by ${n - 1} bars. Each star is one serving, so this day (${joinNames(used)}) is one row of ${st.r} stars and ${n - 1} bars. Every row like this is a different day, and every day is exactly one row. That one-to-one match is what lets the formula count the days.</p>`;
+}
+
+/* ===================== STEPS ===================== */
+function renderSteps(){
+  const { F, E, menu } = R;
+  const total = st.foods.length, r = st.r, n = menu.length, cap = st.cap;
+  const chosen = DIETS.filter(d => st.diet[d.key]);
+  const inSet = (f, ds) => ds.every(d => f[d.tag]);
+  let h = '';
+
+  // Step 1: sets
+  let s1 = `<p>Call the whole menu <span class="math"><i>M</i></span>, with |<span class="math"><i>M</i></span>| = ${total} foods.`;
+  if (!chosen.length){
+    s1 += ` No diet filter is on, so every food stays.</p>`;
+  } else {
+    const names = chosen.map(d => d.setName);
+    s1 += ` Let ${chosen.map(d => `<span class="math">${d.setName}</span> be the foods that ${d.desc}`).join(', and ')}.</p>
+      <p>The ${chosen.map(d => d.label.toLowerCase()).join(' and ')} menu keeps the foods in none of these sets${chosen.length > 1 ? `. By De Morgan's law for sets, “not in any of them” is the complement of the union` : ''}:</p>
+      <div class="mb"><i>M</i> − (${names.join(' ∪ ')})${chosen.length > 1 ? ` = ${names.map(s => `(<i>M</i> − ${s})`).join(' ∩ ')}` : ''}</div>`;
+    // inclusion–exclusion on the union
+    const subsets = [];
+    for (let mask = 1; mask < (1 << chosen.length); mask++){
+      const ds = chosen.filter((_, j) => (mask >> j) & 1);
+      subsets.push({ ds, size: ds.length, count: st.foods.filter(f => inSet(f, ds)).length });
+    }
+    const union = subsets.reduce((s, x) => s + (x.size % 2 ? x.count : -x.count), 0);
+    const direct = st.foods.filter(f => chosen.some(d => f[d.tag])).length;
+    if (chosen.length > 1){
+      const expr = subsets.map((x, j) => `${j === 0 ? '' : x.size % 2 ? ' + ' : ' − '}|${x.ds.map(d => d.setName).join(' ∩ ')}|`).join('');
+      const vals = subsets.map((x, j) => `${j === 0 ? '' : x.size % 2 ? ' + ' : ' − '}${x.count}`).join('');
+      s1 += `<p>Inclusion–exclusion counts the union without counting any food twice:</p>
+        <div class="mb">|${names.join(' ∪ ')}| = ${expr} = ${vals} = ${union}</div>`;
+    } else {
+      s1 += `<p>|<span class="math">${names[0]}</span>| = ${union}.</p>`;
+    }
+    s1 += `<p>So ${total} − ${union} = <b>${total - union}</b> food${total - union === 1 ? '' : 's'} pass${total - union === 1 ? 'es' : ''} the diet filter${direct === union ? '' : ' <span style="color:var(--bad)">(direct count disagrees: ' + direct + ')</span>'}.</p>`;
+  }
+  const unt = st.foods.filter(f => !f.allow && !dietBlocked(f)).length;
+  if (unt) s1 += `<p>You also unticked ${unt} food${unt > 1 ? 's' : ''} (set <span class="math"><i>U</i></span>), which is a set difference: the final menu has <b>n = ${n}</b> foods.</p>`;
+  else s1 += `<p>The final menu has <b>n = ${n}</b> food${n === 1 ? '' : 's'}.</p>`;
+  h += `<li><h3>Build the menu with set operations</h3>${s1}</li>`;
+
+  // Step 2: stars and bars
+  const musts = menu.filter(f => f.must);
+  const rp = F.rp;
+  h += `<li><h3>Count the possible days with stars and bars</h3>
+    <p>A day is ${r} serving${r === 1 ? '' : 's'} chosen from ${n} food${n === 1 ? '' : 's'}, where repeats are allowed and order does not matter (birria tacos then ramen is the same day as ramen then birria tacos). Writing <span class="math"><i>x<sub>i</sub></i></span> for the servings of food <span class="math"><i>i</i></span>, a day is a whole-number solution of</p>
+    <div class="mb"><i>x</i><sub>1</sub> + <i>x</i><sub>2</sub> + ⋯ + <i>x</i><sub>${n}</sub> = ${r}</div>
+    ${musts.length ? `<p>Your ${musts.length} must-have food${musts.length > 1 ? 's' : ''} (${joinNames(musts.map(f => esc(f.name)))}) each get 1 serving first, leaving <span class="math"><i>r</i>′ = ${r} − ${musts.length} = ${rp}</span> servings to choose freely.</p>` : ''}
+    ${rp < 0 ? `<p><b>There are more must-haves than servings, so there are 0 days.</b></p>` : `<p>Each day matches exactly one row of ${rp} stars and ${n - 1} bars (see the picture beside the results), so by the formula for <i>r</i>-combinations with repetition allowed (Epp §9.6):</p>
+    <div class="mb">${C('<i>r</i>′ + <i>n</i> − 1', '<i>r</i>′')} = ${C(rp + n - 1, rp)} = ${fmt(F.base)}</div>`}</li>`;
+
+  // Step 3: cap
+  if (rp >= 0){
+    const lv = F.levels;
+    const nonzero = lv.filter((L, k) => k > 0 && L.sum !== 0n);
+    let expr = fmt(lv[0].sum); lv.forEach((L, k) => { if (k > 0 && (L.sum !== 0n || k === 1)) expr += ` ${k % 2 ? '−' : '+'} ${fmt(L.sum)}`; });
+    const w = cap - (0) + 1;
+    h += `<li><h3>Remove days with too much of one food</h3>
+      <p>“At most ${cap} of one food” rules out some rows. Let <span class="math"><i>A<sub>i</sub></i></span> be the days with more than ${cap} servings of food <span class="math"><i>i</i></span>${musts.length ? ' (for a must-have food, more than ' + (cap - 1) + ' beyond its first serving)' : ''}. To count <span class="math"><i>A<sub>i</sub></i></span>, pre-load food <span class="math"><i>i</i></span> with the smallest amount that breaks the rule and choose the rest freely with stars and bars. A set that needs more than ${rp} pre-loaded servings is empty.</p>
+      ${!nonzero.length ? `<p>With ${r} servings no food can go over ${cap}${cap >= r ? ' (the cap is at least the number of servings)' : ''}, so every set is empty and nothing is subtracted.</p>` : `<p>By inclusion–exclusion (Epp §9.3):</p>`}
+      <div class="mb"><i>N</i> = ${expr} = <b>${fmt(F.total)}</b> possible days</div>
+      <details><summary>Show the sums for each level</summary><div class="tbl" style="margin-top:8px"><table><thead><tr><th>Rules broken at once</th><th class="r">Sign</th><th class="r">Non-empty sets</th><th class="r">Total of their sizes</th></tr></thead><tbody>
+        ${lv.map((L, k) => `<tr><td>${k === 0 ? 'None (the stars-and-bars total)' : k}</td><td class="r">${k % 2 ? 'subtract' : 'add'}</td><td class="r">${L.count}</td><td class="r">${fmt(L.sum)}</td></tr>`).join('')}
+      </tbody></table></div></details></li>`;
+  }
+
+  // Step 4: search
+  h += `<li><h3>Check every day against your targets</h3>
+    <p>A day's calories are <span class="math">Σ <i>x<sub>i</sub></i> · kcal<sub><i>i</i></sub></span>, and protein, carbs and fat work the same way. No formula says how many days land in your range, so the page generates every day and checks each one. Step 3 is what makes that safe: it says there are exactly ${fmt(F.total)} days, which is small enough to check them all, and the search found ${num(E.total)}, so none were skipped.</p>
+    <p><b>${num(E.hits)}</b> of them hit ${targetText()}.</p>
+    <p class="muted">Without this math you would have to write out every possible day by hand and add up each one, with no way of knowing whether you had found them all.</p></li>`;
+  $('steps').innerHTML = h;
+}
+
+renderStatic(); run();
+}
+</script>
+</body>
+</html>
